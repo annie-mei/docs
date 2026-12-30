@@ -50,7 +50,7 @@ cargo install sqlx-cli --no-default-features --features postgres
 
 ### Environment Variables
 
-Create a `.env` file in the project root with the following variables:
+Create a `.env` file in the bot repository root with the following variables. Use shell-compatible `NAME=value` assignments and quote values that contain shell metacharacters. Keep this file private and out of version control.
 
 ```bash
 # Discord Bot Configuration
@@ -76,7 +76,7 @@ MAL_CLIENT_ID=your_mal_client_id
 USERID_HASH_SALT=generate_a_random_secret_value
 
 # OAuth linking
-AUTH_SERVICE_BASE_URL=https://auth.your-domain.com
+AUTH_SERVICE_BASE_URL=http://127.0.0.1:8000
 OAUTH_CONTEXT_SIGNING_SECRET=generate_a_random_secret_value
 OAUTH_CONTEXT_TTL_SECONDS=300
 
@@ -85,6 +85,8 @@ OAUTH_CONTEXT_TTL_SECONDS=300
 # LLM_MODEL=gemini-3.1-flash-lite
 # LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
 ```
+
+The bot requires a valid `AUTH_SERVICE_BASE_URL` and a non-empty `OAUTH_CONTEXT_SIGNING_SECRET` at startup, even if you skip running the auth service locally.
 
 <AccordionGroup>
   <Accordion title="Get a Discord Bot Token">
@@ -121,39 +123,13 @@ OAUTH_CONTEXT_TTL_SECONDS=300
 
 ### Database Setup
 
-<Steps>
-  <Step title="Create PostgreSQL Database">
-    ```bash
-    createdb annie_mei
-    ```
+Create the local PostgreSQL database before starting the bot:
 
-    Or using psql:
+```bash
+createdb annie_mei
+```
 
-    ```sql
-    CREATE DATABASE annie_mei;
-    ```
-  </Step>
-
-  <Step title="Run Migrations">
-    The bot runs its own SQLx migrations at startup for settings tables. If you are testing `/register`, run the auth service once to apply its OAuth SQLx migrations to the shared database.
-
-    ```bash
-    cd ../auth
-    cargo run
-    ```
-
-    This step is optional for a bot-only local run. See the [Database](/development/database) guide for more details.
-  </Step>
-
-  <Step title="Verify Schema">
-    Check that the expected tables exist:
-
-    ```bash
-    psql $DATABASE_URL -c "\dt annie_auth.*"
-    psql $DATABASE_URL -c "\dt annie_mei.*"
-    ```
-  </Step>
-</Steps>
+Or run `CREATE DATABASE annie_mei;` in `psql` while connected to an existing database. Use the new database in the bot's `DATABASE_URL`. The bot and the optional auth service each run their own SQLx migrations at startup. See the [Database](/development/database) guide for migration details.
 
 ### Redis Setup
 
@@ -178,6 +154,15 @@ redis-cli ping
 ```
 
 ## Running Locally
+
+The bot does not load `.env` itself. From the bot repository root, export the settings in the terminal where you will run `bacon` or `cargo run`. Only source a file you trust, and keep shell tracing off so it does not print the values.
+
+```bash
+set +x
+set -a
+. ./.env
+set +a
+```
 
 ### Development Mode
 
@@ -226,6 +211,38 @@ Filter logs to specific modules:
 
 ```bash
 RUST_LOG=annie_mei=debug,serenity=warn cargo run
+```
+
+### Verify the bot schema
+
+Wait for the bot to log `Database migrations completed`. In another terminal, connect `psql` to the same local host, port, database, role, and TLS settings the bot uses. For example, replace `username` with your local PostgreSQL role:
+
+```bash
+psql -X -h localhost -p 5432 -U username -d annie_mei
+```
+
+If PostgreSQL asks for a password, enter it at the prompt. You can also use a [PostgreSQL password file](https://www.postgresql.org/docs/current/libpq-pgpass.html). Keep passwords and the full connection URL out of command arguments and terminal output.
+
+In `psql`, list only the bot's settings tables. Both commands should show one table each. A bot-only setup does not need the `annie_auth` schema.
+
+```psql
+\dt annie_mei.guild_settings
+\dt annie_mei.user_settings
+```
+
+### Verify the auth schema (optional)
+
+To test `/register` end to end, [configure the auth service](/self-hosting/auth-service#configure-the-auth-environment) to use the same local database and OAuth signing secret as the bot. Start auth from its own repository in a fresh terminal without the bot's exported settings. Auth loads its own `.env` and applies its OAuth migrations before serving requests.
+
+```bash
+cargo run
+```
+
+After auth starts, use the same `psql` connection to list its OAuth tables. Both commands should show one table each.
+
+```psql
+\dt annie_auth.oauth_credentials
+\dt annie_auth.oauth_sessions
 ```
 
 ### Fast Type Checking
