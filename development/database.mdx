@@ -275,36 +275,33 @@ PGOPTIONS='-c search_path=annie_auth,public' sqlx migrate info
 
 <AccordionGroup>
   <Accordion title="Can't connect to database">
-    Verify environment variables:
+    From the shell or launcher environment that starts the bot, check that it exports a non-empty `DATABASE_URL`. This prints only the result:
 
     ```bash
-    echo $DATABASE_URL
+    sh -c 'if [ -n "${DATABASE_URL:-}" ]; then
+      printf "%s\n" "DATABASE_URL is set"
+    else
+      printf "%s\n" "DATABASE_URL is missing or empty"
+    fi'
     ```
 
-    Test connection:
+    From the bot host, connect with a PostgreSQL client using the same host, port, database, role, and TLS settings. Enter the password through the client's prompt or use its password file. Keep the connection URL out of terminal output and command arguments. Then run:
 
-    ```bash
-    psql $DATABASE_URL -c "SELECT 1"
+    ```sql
+    SELECT 1;
     ```
   </Accordion>
 
   <Accordion title="Migration failures">
-    For bot startup migration failures, check the `cargo run` startup output for the failing SQLx migration and verify the database user can create the `annie_mei` schema and tables.
+    Check the bot startup log for the failing SQLx migration. If it reports a permissions error, verify the bot's database role can create the `annie_mei` schema and its tables. If the migration history table exists, use the same connection to inspect it:
 
-    Inspect the bot migration table from the bot repo database connection:
-
-    ```bash
-    psql $DATABASE_URL -c "SELECT version, description, success FROM annie_mei._sqlx_migrations ORDER BY installed_on DESC;"
+    ```sql
+    SELECT version, description, success
+    FROM annie_mei._sqlx_migrations
+    ORDER BY installed_on DESC;
     ```
 
-    For auth service OAuth migration failures, check migration state from the auth repo:
-
-    ```bash
-    cd ../auth
-    PGOPTIONS='-c search_path=annie_auth,public' sqlx migrate info
-    ```
-
-    For persistent auth issues, inspect `annie_auth._sqlx_migrations` directly.
+    For an auth service migration failure, check the auth service logs and query `annie_auth._sqlx_migrations` instead. A missing table can mean startup failed before SQLx recorded any migrations. Leave migration history unchanged while you diagnose the failure.
   </Accordion>
 
   <Accordion title="Pool exhaustion">

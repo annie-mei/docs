@@ -276,30 +276,7 @@ If you see the response, your development environment is ready!
 
 ## Troubleshooting
 
-<AccordionGroup>
-  <Accordion title="Bot doesn't show online">
-    - Check that `DISCORD_TOKEN` is correct
-    - Check logs for connection errors: `RUST_LOG=serenity=debug cargo run`
-  </Accordion>
-
-  <Accordion title="Slash commands not appearing">
-    - Commands are registered globally and can take up to 1 hour to propagate
-    - For faster development, use guild-specific commands (requires code changes)
-    - Check logs for command registration errors
-  </Accordion>
-
-  <Accordion title="Database connection errors">
-    - Verify PostgreSQL is running: `pg_isready`
-    - Check `DATABASE_URL` format: `postgresql://user:password@host/database`
-    - Ensure the database exists: `psql -l | grep annie_mei`
-  </Accordion>
-
-  <Accordion title="Redis connection errors">
-    - Verify Redis is running: `redis-cli ping`
-    - Check `REDIS_URL` format: `redis://127.0.0.1:6379`
-    - For password-protected Redis: `redis://:password@host:port`
-  </Accordion>
-</AccordionGroup>
+Use [Bot service troubleshooting](/self-hosting/bot-service#troubleshooting) if the bot won't start, slash commands are missing, or a dependency fails. Use the [database checks](/development/database#troubleshooting) to inspect connectivity and migration history without printing credentials.
 
 ## Next Steps
 

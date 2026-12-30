@@ -77,6 +77,8 @@ Use [Environment Variables](/deployment/environment-variables) for the full bot 
 
 ## Run the bot service locally
 
+Export the settings into the shell you use to start the bot, or use your secret manager to inject them. The bot reads its process environment and does not load `.env` itself.
+
 <Steps>
   <Step title="Create the database">
     ```bash
@@ -109,6 +111,42 @@ Try these slash commands after the bot is online:
 ```
 
 If `/register` returns a link button but the browser flow fails, finish the [Auth service](/self-hosting/auth-service) setup and make sure both services share the same `OAUTH_CONTEXT_SIGNING_SECRET`.
+
+## Troubleshooting
+
+Start with the bot logs from the current process. If you share an excerpt, remove tokens, connection URLs, and user data first.
+
+### Bot exits or stays offline
+
+Find the first error in the startup output. If the bot names a missing or invalid setting, check that the launcher passes the [required bot settings](/deployment/environment-variables#bot-service) to the process. If startup stops at the database pool or migration step, use the checks below. If it reaches `Starting Discord client` and Discord rejects the connection, check the token and verify that **Presence Intent** is enabled for that application in the [Discord Developer Portal](https://discord.com/developers/applications) if the error mentions disallowed intents.
+
+### Slash commands are missing or stale
+
+When the bot connects, it registers commands globally and logs `Global command registration: passed`, `failed`, or `mismatched`. If registration failed or returned a mismatch, check that the running binary is the expected version and the token belongs to the application installed in your Discord server. If registration passed, check the app's command permissions in Discord and try `/ping` after reopening the client. Also check a changed command's options, since `/ping` alone cannot tell you whether Discord shows its latest definition.
+
+### PostgreSQL connection or migration fails
+
+If the bot fails to create its pool, check the database host, port, TLS setting, and credentials from the bot's environment. If it connects but fails at `Running database migrations`, check the first SQLx error, the role's permissions, and the bot's migration history in `annie_mei`. The auth service keeps separate history in `annie_auth`. Follow the [read-only database checks](/development/database#troubleshooting) before you rerun or change any migration.
+
+### Redis times out or cache errors repeat
+
+Redis initializes on first cache use, so the bot can be online while cache operations fail. If you see repeated timeouts or failed writes, check the host, port, credentials, and `redis://` versus `rediss://` in [`REDIS_URL`](/deployment/infrastructure#cache-redis). Use your Redis client's read-only `PING` check from the bot host with the same endpoint and TLS settings. A single cache miss is normal; AniList search can fetch upstream when the cache read fails.
+
+### Anime lookups or song links fail
+
+If `/anime` or `/manga` fails, look for [AniList](/api/anilist) request errors. If `/songs` finds the anime but cannot fetch themes, check for a linked MyAnimeList entry and errors from [MyAnimeList](/api/myanimelist), which uses `MAL_CLIENT_ID`. If themes appear without track links, check [Spotify](/api/spotify) token and search errors and verify both Spotify credentials. A theme may simply have no matching track.
+
+Use the upstream status to choose your first check: for HTTP 429, wait for the provider's retry window instead of sending repeated requests; for HTTP 401 or 403 from MyAnimeList or Spotify, check the affected app's credentials and access; for timeouts or HTTP 5xx, check outbound connectivity and the provider's status.
+
+### Natural-language search falls back to a title lookup
+
+[`/search`](/commands/search) falls back to searching the raw query if the LLM client is unavailable or cannot parse the request. Look for `LLM client unavailable` or `Natural-language search parsing failed` in the bot logs. Check that `GEMINI_API_KEY` reaches the process, `LLM_MODEL` is available to that key, and any `LLM_BASE_URL` override points to an OpenAI-compatible endpoint. If the provider returns HTTP 429, check its quota before retrying. Compare a known title with a short description to separate AniList lookup problems from LLM interpretation problems.
+
+### Release version or Sentry stack traces look wrong
+
+Compare the expected tag and commit with the [release workflow run](https://github.com/annie-mei/annie-mei/actions/workflows/build-release.yml) and the deployed binary's version. For the hosted release pipeline, check **Collect deployed release smoke evidence** for registration and AniList probe results. A missing result or `unverified` is not a pass, and the probe does not replace a slash command check in Discord.
+
+If Sentry has no matching release or shows unresolved stack frames, check **Create Sentry release** and **Upload debug symbols to Sentry** separately. The workflow can succeed even if either step warns. In your Sentry project, verify that `annie-mei@<version>` has the expected commit, filter events by the configured `ENV`, and confirm the event's debug ID matches an uploaded file from that build. See [Sentry setup and debug symbols](/deployment/infrastructure#monitoring-sentry).
 
 ## Related pages
 
